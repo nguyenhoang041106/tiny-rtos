@@ -31,9 +31,12 @@ HOST_DEPS  = $(KERNEL_SRC) $(wildcard lib/*.c tests/host/fake_*.c) \
 APP_OBJ = $(patsubst %.c,$(BUILD)/%.o,$(wildcard app/*.c))
 APP     = $(BUILD)/rtos.elf
 
-.PHONY: all run test test-host test-target test-shell clean
+.PHONY: all run test test-host test-target test-shell test-diff clean
 
-all: $(APP) $(TARGET_TESTS)
+DIFF = $(BUILD)/tests/diff_runner.elf
+SEEDS ?= 300
+
+all: $(APP) $(TARGET_TESTS) $(DIFF)
 
 # Type "help" at the prompt; "exit" or Ctrl-A X leaves QEMU.
 run: $(APP)
@@ -41,7 +44,10 @@ run: $(APP)
 	    -semihosting-config enable=on,target=native -icount shift=5 \
 	    -kernel $(APP)
 
-test: test-host test-target test-shell
+test: test-host test-target test-shell test-diff
+
+test-diff: $(DIFF)
+	@python3 tools/diff_test.py $(DIFF) --count $(SEEDS)
 
 test-shell: $(APP)
 	@python3 tools/shell_session.py $(APP) $(BUILD)/demo_output.txt

@@ -35,3 +35,12 @@
   inheritance 30. Both figures were worked out by hand first:
   (40 - 10) + 200 = 230 and 40 - 10 = 30.
 - Checked: a scripted serial session types at the shell and asserts them.
+
+## Milestone 5: comparison against a reference model (done)
+- `tools/model.py` implements the scheduling rules in Python; random task
+  scripts run there and on the kernel in QEMU, and every step must match,
+  including every task's priority.
+- Checked: 20000 of 20000 scripts match (1.4 million log lines). Three planted
+  bugs caused 37, 52 and 64 mismatches in 300 scripts.
+- Found and fixed: 5 mismatches in a 5000-script run were a fault in the test
+  runner (final state read after ticks had moved on), not in the kernel.

@@ -55,8 +55,9 @@ written from.
 - A task that becomes ready joins the back of its priority's list.
 - A task preempted by a higher priority keeps its place at the front.
 - On each tick, in this order: the tick is charged to the running task; tasks
-  whose timeout ends are made ready; then the running task, if still first in
-  its list, moves to the back of it.
+  whose timeout ends are made ready, in the order their waits end and then the
+  order they started waiting; then the running task, if still first in its
+  list, moves to the back of it.
 - Yield moves the running task to the back of its list.
 - Waiters on a semaphore, mutex or queue are served highest priority first,
   first come first served within a priority.
@@ -64,7 +65,8 @@ written from.
 - A task's effective priority is the maximum of its base priority and the
   priorities of the first waiters on the inheriting mutexes it owns. This
   follows chains of owners, and is recalculated when a waiter gives up.
-- When a running task's priority drops, it goes to the front of its new list.
+- A task whose priority changes joins the back of its new ready list or wait
+  queue, except the running task when its priority drops: it goes to the front.
 
 ## Testing
 
