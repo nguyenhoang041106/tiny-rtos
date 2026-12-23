@@ -1,0 +1,93 @@
+/* tiny-rtos public API.
+ *
+ * All memory is supplied by the caller: task stacks and every object. A larger
+ * priority number is more urgent; 0 belongs to the idle task. */
+#ifndef RTOS_H
+#define RTOS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define RTOS_PRIORITIES      32u
+#define RTOS_TICK_HZ         1000u
+#define RTOS_NO_WAIT         0u
+#define RTOS_WAIT_FOREVER    0xFFFFFFFFu
+#define RTOS_MAX_TIMEOUT     0x7FFFFFFFu
+#define RTOS_MIN_STACK_WORDS 48u
+
+typedef uint32_t rtos_tick_t;
+
+typedef enum {
+    RTOS_OK = 0,
+    RTOS_TIMEOUT,      /* gave up waiting */
+    RTOS_ERR_PARAM,    /* bad argument */
+    RTOS_ERR_CONTEXT,  /* not allowed here (interrupt, critical section, ...) */
+    RTOS_ERR_OWNER,    /* caller does not own the mutex */
+    RTOS_ERR_DEADLOCK, /* waiting would deadlock */
+    RTOS_ERR_FULL,     /* semaphore already at its maximum */
+} rtos_status_t;
+
+typedef enum {
+    RTOS_TASK_UNUSED = 0,
+    RTOS_TASK_READY, /* includes the running task */
+    RTOS_TASK_SLEEPING,
+    RTOS_TASK_BLOCKED,
+    RTOS_TASK_DONE,
+} rtos_task_state_t;
+
+struct rtos_task;
+
+/* Link in a circular doubly linked list. The list head has owner == NULL. */
+typedef struct rtos_node {
+    struct rtos_node *prev, *next;
+    struct rtos_task *owner;
+} rtos_node_t;
+
+/* Tasks waiting for one thing, most urgent first. */
+typedef struct rtos_waitq {
+    rtos_node_t head;
+} rtos_waitq_t;
+
+typedef struct rtos_task {
+    void *sp;              /* must stay first: the context switch uses it */
+    rtos_node_t run_node;  /* in a ready list or in the timeout list */
+    rtos_node_t wait_node; /* in the wait queue of an object */
+    struct rtos_task *next_all;
+    const char *name;
+    uint32_t *stack;
+    size_t stack_words;
+    uint8_t base_priority;
+    uint8_t priority; /* effective: may be raised by inheritance */
+    uint8_t state;    /* rtos_task_state_t */
+    uint8_t wait_result;
+    rtos_tick_t wake_tick;
+    rtos_waitq_t *waiting_in;
+    uint32_t run_ticks; /* ticks that arrived while this task was running */
+    uint32_t switches;  /* times it was switched in */
+} rtos_task_t;
+
+/* Kernel. Call rtos_init(), create tasks, then rtos_start(). */
+void rtos_init(void);
+void rtos_start(void);
+rtos_tick_t rtos_now(void);
+
+/* Critical sections nest. */
+uint32_t rtos_critical_enter(void);
+void rtos_critical_exit(uint32_t key);
+
+/* Tasks. The control block and stack must outlive the task. */
+rtos_status_t rtos_task_create(rtos_task_t *task, const char *name,
+                               void (*entry)(void *), void *arg,
+                               unsigned priority, uint32_t *stack,
+                               size_t stack_words);
+rtos_task_t *rtos_self(void);
+void rtos_task_exit(void); /* also what returning from the entry does */
+rtos_status_t rtos_task_set_priority(rtos_task_t *task, unsigned priority);
+void rtos_yield(void);
+rtos_status_t rtos_delay(rtos_tick_t ticks);
+/* Sleeps until *last + period, then advances *last. Returns RTOS_TIMEOUT
+ * without sleeping if that moment has already passed. */
+rtos_status_t rtos_delay_until(rtos_tick_t *last, rtos_tick_t period);
+
+#endif

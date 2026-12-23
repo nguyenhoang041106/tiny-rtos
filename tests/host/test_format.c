@@ -4,7 +4,6 @@
 #include "check.h"
 #include "format.h"
 
-int check_failures, check_count;
 
 #define SAME(...)                                                            \
     do {                                                                     \

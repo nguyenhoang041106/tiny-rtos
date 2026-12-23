@@ -22,7 +22,7 @@ TARGET_TESTS = $(patsubst tests/target/%.c,$(BUILD)/tests/%.elf, \
 
 HOSTFLAGS = -std=c11 -g -O1 -Wall -Wextra -Werror -Wno-format-truncation \
             -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -Iinclude -Ikernel -Ilib -Itests/host
+            -Iinclude -Ikernel -Iport/cortex_m3 -Ilib -Itests/host
 HOST_TESTS = $(patsubst tests/host/%.c,$(BUILD)/host/%, \
              $(wildcard tests/host/test_*.c))
 HOST_DEPS  = $(KERNEL_SRC) $(wildcard lib/*.c tests/host/fake_*.c) \
