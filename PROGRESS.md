@@ -44,3 +44,10 @@
   bugs caused 37, 52 and 64 mismatches in 300 scripts.
 - Found and fixed: 5 mismatches in a 5000-script run were a fault in the test
   runner (final state read after ticks had moved on), not in the kernel.
+
+## Milestone 6: web timeline viewer (done)
+- `docs/index.html` draws the demo from the kernel's own event trace; any new
+  `trace` output can be pasted in.
+- Checked in Chromium at 1280, 375 and 320 px, light and dark: it recomputes
+  H's waits as 230, 230 and 30 from the raw events, no sideways scrolling, no
+  clipped labels. Screenshots reviewed by eye; two phone layout faults fixed.

@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tiny-rtos: priority inversion timeline</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f5f5f3; --surface: #ffffff; --text: #191919; --muted: #666666;
+  --grid: #e4e4e1; --run: #257de0; --held: #f47230; --wait: #555555;
+  --ready: #9a9a96; --bad: #b3261e; --good: #0b6b1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --text: #efefef; --muted: #a2a2a2;
+    --grid: #303030; --run: #338ced; --held: #e76624; --wait: #c9c9c9;
+    --ready: #7a7a76; --bad: #ff8a80; --good: #6fd67f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #111111; --surface: #191919; --text: #efefef; --muted: #a2a2a2;
+  --grid: #303030; --run: #338ced; --held: #e76624; --wait: #c9c9c9;
+  --ready: #7a7a76; --bad: #ff8a80; --good: #6fd67f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text);
+       font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.35rem; margin: 8px 0; }
+h2 { font-size: 1rem; margin: 0; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+section.card { background: var(--surface); border: 1px solid var(--grid);
+               border-radius: 8px; padding: 12px; margin: 12px 0; }
+.verdict { font-weight: 600; }
+.verdict.bad { color: var(--bad); }
+.verdict.good { color: var(--good); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 22px; height: 14px; }
+svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font: 12px system-ui, sans-serif; fill: var(--muted); }
+svg text.lane { fill: var(--text); font-weight: 600; }
+.bar { cursor: pointer; }
+.bar:hover, .bar:focus { opacity: 0.75; }
+#tip { position: fixed; z-index: 10; pointer-events: none; max-width: 260px;
+       background: var(--surface); color: var(--text); border: 1px solid var(--ready);
+       border-radius: 6px; padding: 6px 8px; font-size: 13px; display: none; }
+details { margin-top: 8px; }
+summary { cursor: pointer; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+th, td { border-bottom: 1px solid var(--grid); padding: 3px 10px 3px 0;
+         text-align: left; white-space: nowrap; }
+textarea { width: 100%; height: 130px; font: 12px ui-monospace, monospace;
+           background: var(--page); color: var(--text); border: 1px solid var(--grid);
+           border-radius: 6px; padding: 8px; }
+button { font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+         border: 1px solid var(--ready); background: var(--surface); color: var(--text); }
+#error { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Priority inversion, and the fix</h1>
+  <p>Task <b>L</b> (low priority) holds a shared resource. Task <b>H</b> (high)
+  asks for it. Task <b>M</b> (middle) never touches it, but can still keep H
+  waiting. These timelines are drawn from the event trace that the kernel
+  recorded while running in QEMU. One tick is one millisecond.</p>
+  <div class="legend" id="legend"></div>
+  <div id="runs"></div>
+  <section class="card">
+    <details>
+      <summary>Draw your own run</summary>
+      <p class="muted">In the shell, type <code>demo</code> and then
+      <code>trace</code>, and paste everything it prints here.</p>
+      <textarea id="input" aria-label="Trace text" spellcheck="false"></textarea>
+      <p><button id="draw">Draw</button> <button id="reset">Back to the sample</button></p>
+      <p id="error" role="alert"></p>
+    </details>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script type="text/plain" id="sample">
+TRACE BEGIN sem
+T 2 H
+T 3 M
+T 4 L
+E 0 ready 2 3
+E 0 ready 3 2
+E 0 ready 4 1
+E 0 block 0 0
+E 0 run 2 0
+E 0 sleep 2 0
+E 0 run 3 0
+E 0 sleep 3 0
+E 0 run 4 0
+E 0 mark 4 1
+E 0 mark 4 2
+E 10 ready 2 3
+E 10 run 2 0
+E 10 mark 2 1
+E 10 block 2 0
+E 10 run 4 0
+E 15 ready 3 2
+E 15 run 3 0
+E 215 ready 0 4
+E 215 run 0 0
+E 215 block 0 0
+E 215 run 3 0
+E 215 exit 3 0
+E 215 run 4 0
+E 240 mark 4 3
+E 240 ready 2 3
+E 240 run 2 0
+E 240 mark 2 2
+E 245 mark 2 3
+E 245 ready 0 4
+E 245 run 0 0
+E 245 block 0 0
+E 245 run 2 0
+E 245 exit 2 0
+E 245 run 4 0
+E 250 ready 0 4
+E 250 run 0 0
+E 250 sleep 0 0
+E 250 run 4 0
+E 250 exit 4 0
+E 250 run 1 0
+E 251 ready 0 4
+E 251 run 0 0
+TRACE END dropped=0
+TRACE BEGIN plain
+T 2 H
+T 3 M
+T 4 L
+E 0 ready 2 3
+E 0 ready 3 2
+E 0 ready 4 1
+E 0 block 0 0
+E 0 run 2 0
+E 0 sleep 2 0
+E 0 run 3 0
+E 0 sleep 3 0
+E 0 run 4 0
+E 0 mark 4 1
+E 0 mark 4 2
+E 10 ready 2 3
+E 10 run 2 0
+E 10 mark 2 1
+E 10 block 2 0
+E 10 run 4 0
+E 15 ready 3 2
+E 15 run 3 0
+E 215 ready 0 4
+E 215 run 0 0
+E 215 block 0 0
+E 215 run 3 0
+E 215 exit 3 0
+E 215 run 4 0
+E 240 mark 4 3
+E 240 ready 2 3
+E 240 run 2 0
+E 240 mark 2 2
+E 245 mark 2 3
+E 245 ready 0 4
+E 245 run 0 0
+E 245 block 0 0
+E 245 run 2 0
+E 245 exit 2 0
+E 245 run 4 0
+E 250 ready 0 4
+E 250 run 0 0
+E 250 sleep 0 0
+E 250 run 4 0
+E 250 exit 4 0
+E 250 run 1 0
+E 251 ready 0 4
+E 251 run 0 0
+TRACE END dropped=0
+TRACE BEGIN pi
+T 2 H
+T 3 M
+T 4 L
+E 0 ready 2 3
+E 0 ready 3 2
+E 0 ready 4 1
+E 0 block 0 0
+E 0 run 2 0
+E 0 sleep 2 0
+E 0 run 3 0
+E 0 sleep 3 0
+E 0 run 4 0
+E 0 mark 4 1
+E 0 mark 4 2
+E 10 ready 2 3
+E 10 run 2 0
+E 10 mark 2 1
+E 10 block 2 0
+E 10 prio 4 3
+E 10 run 4 0
+E 15 ready 3 2
+E 40 mark 4 3
+E 40 ready 2 3
+E 40 prio 4 1
+E 40 run 2 0
+E 40 mark 2 2
+E 45 mark 2 3
+E 45 ready 0 4
+E 45 run 0 0
+E 45 block 0 0
+E 45 run 2 0
+E 45 exit 2 0
+E 45 run 3 0
+E 245 ready 0 4
+E 245 run 0 0
+E 245 block 0 0
+E 245 run 3 0
+E 245 exit 3 0
+E 245 run 4 0
+E 250 ready 0 4
+E 250 run 0 0
+E 250 sleep 0 0
+E 250 run 4 0
+E 250 exit 4 0
+E 250 run 1 0
+E 251 ready 0 4
+E 251 run 0 0
+TRACE END dropped=0
+</script>
+
+<script>
+"use strict";
+const TITLES = {
+  sem: "A semaphore used as a lock",
+  plain: "A mutex without priority inheritance",
+  pi: "A mutex with priority inheritance",
+};
+const DEADLINE = 100;
+const MARK = { want: 1, got: 2, release: 3 };
+const STATES = {
+  run: "running",
+  held: "running with the resource",
+  wait: "waiting for the resource",
+  ready: "ready, but not running",
+};
+
+function parse(text) {
+  const runs = [];
+  let run = null;
+  text.split(/\r?\n/).forEach((line) => {
+    const f = line.trim().split(/\s+/);
+    if (f[0] === "TRACE" && f[1] === "BEGIN") {
+      run = { key: f[2], tasks: {}, events: [], dropped: null };
+    } else if (run && f[0] === "TRACE" && f[1] === "END") {
+      run.dropped = Number((f[2] || "").split("=")[1]);
+      runs.push(run);
+      run = null;
+    } else if (run && f[0] === "T" && f.length === 3) {
+      run.tasks[f[1]] = f[2];
+    } else if (run && f[0] === "E" && f.length === 5) {
+      const e = { tick: Number(f[1]), type: f[2], task: f[3], value: Number(f[4]) };
+      if (!Number.isFinite(e.tick) || !Number.isFinite(e.value))
+        throw new Error("Unreadable event line: " + line.trim());
+      run.events.push(e);
+    }
+  });
+  if (!runs.length) throw new Error("No complete TRACE BEGIN ... TRACE END block found.");
+  return runs;
+}
+
+/* Turns events into stretches of time in one state, per task. */
+function rebuild(run) {
+  const tasks = {};
+  for (const [id, name] of Object.entries(run.tasks))
+    tasks[id] = { name, state: "none", prio: null, wants: false, holds: false,
+                  bars: [], prios: [], asked: null, waited: null };
+  let running = null, from = 0;
+  const end = run.events.length ? run.events[run.events.length - 1].tick : 0;
+
+  const shown = (id, t) => {
+    if (id === running) return t.holds ? "held" : "run";
+    if (t.state === "block" && t.wants) return "wait";
+    return t.state === "ready" ? "ready" : null;
+  };
+  const advance = (to) => {
+    if (to <= from) return;
+    for (const [id, t] of Object.entries(tasks)) {
+      const kind = shown(id, t);
+      if (kind) {
+        const last = t.bars[t.bars.length - 1];
+        if (last && last.kind === kind && last.to === from && last.prio === t.prio)
+          last.to = to;
+        else t.bars.push({ kind, from, to, prio: t.prio });
+      }
+      if (t.state !== "none" && t.state !== "exit") {
+        const last = t.prios[t.prios.length - 1];
+        if (last && last.prio === t.prio && last.to === from) last.to = to;
+        else t.prios.push({ prio: t.prio, from, to });
+      }
+    }
+    from = to;
+  };
+
+  for (const e of run.events) {
+    advance(e.tick);
+    if (e.type === "run") running = e.task in tasks ? e.task : null;
+    const t = tasks[e.task];
+    if (!t) continue;
+    if (e.type === "ready") { t.state = "ready"; t.prio = e.value; }
+    else if (e.type === "sleep" || e.type === "block" || e.type === "exit") t.state = e.type;
+    else if (e.type === "prio") t.prio = e.value;
+    else if (e.type === "mark") {
+      t.wants = e.value === MARK.want;
+      t.holds = e.value === MARK.got;
+      if (e.value === MARK.want) t.asked = e.tick;
+      if (e.value === MARK.got && t.asked !== null) t.waited = e.tick - t.asked;
+    }
+  }
+  const byName = {};
+  for (const t of Object.values(tasks)) byName[t.name] = t;
+  return { key: run.key, dropped: run.dropped, tasks: byName, end };
+}
+
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+function html(tag, text, parent, cls) {
+  const el = document.createElement(tag);
+  if (text !== null) el.textContent = text;
+  if (cls) el.className = cls;
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+/* How each state is drawn: colour plus shape, so it reads without colour. */
+function paint(parent, kind, x, y, w, h) {
+  const inner = Math.max(w - 1, 1);
+  if (kind === "run" || kind === "held") {
+    svg("rect", { x, y, width: inner, height: h, rx: 2, fill: `var(--${kind})` }, parent);
+  } else if (kind === "ready") {
+    svg("rect", { x, y: y + h / 2 - 2, width: inner, height: 4, fill: "var(--ready)" }, parent);
+  } else {
+    svg("rect", { x: x + 0.5, y: y + 0.5, width: Math.max(inner - 1, 1), height: h - 1,
+                  fill: "none", stroke: "var(--wait)" }, parent);
+    for (let at = 4; at < w + h; at += 7)
+      svg("line", { x1: x + Math.max(at - h, 0), y1: y + Math.min(at, h),
+                    x2: x + Math.min(at, inner), y2: y + Math.max(at - inner, 0),
+                    stroke: "var(--wait)" }, parent);
+  }
+}
+
+const tip = document.getElementById("tip");
+function showTip(x, y, text) {
+  tip.textContent = text;
+  tip.style.display = "block";
+  tip.style.left = Math.min(x + 12, window.innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(y - tip.offsetHeight - 10, 8) + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+function chart(view, span, width) {
+  const left = 26, right = 8, rowH = 20, gap = 10, top = 18;
+  const lanes = ["H", "M", "L"].filter((n) => view.tasks[n]);
+  const prioTop = top + lanes.length * (rowH + gap) + 4, prioH = 48;
+  const height = prioTop + prioH + 22;
+  const x = (t) => left + (t / span) * (width - left - right);
+  const root = svg("svg", { class: "chart", viewBox: `0 0 ${width} ${height}`,
+                            role: "img", "aria-label": "Timeline: " + view.key });
+
+  const step = width < 520 ? 100 : 50;
+  for (let t = 0; t <= span; t += step) {
+    svg("line", { x1: x(t), x2: x(t), y1: top - 4, y2: prioTop + prioH,
+                  stroke: "var(--grid)" }, root);
+    svg("text", { x: x(t), y: height - 6,
+                  "text-anchor": t === 0 ? "start" : "middle" }, root).textContent = t;
+  }
+
+  lanes.forEach((name, i) => {
+    const y = top + i * (rowH + gap);
+    svg("text", { x: 0, y: y + 15, class: "lane" }, root).textContent = name;
+    for (const bar of view.tasks[name].bars) {
+      const g = svg("g", { class: "bar", tabindex: 0 }, root);
+      const w = x(bar.to) - x(bar.from);
+      paint(g, bar.kind, x(bar.from), y, w, rowH);
+      /* A larger, invisible target for fingers. */
+      svg("rect", { x: x(bar.from), y: y - 4, width: Math.max(w, 6), height: rowH + 8,
+                    fill: "transparent" }, g);
+      const label = `${name}: ${STATES[bar.kind]}, tick ${bar.from} to ${bar.to}` +
+                    ` (priority ${bar.prio})`;
+      svg("title", {}, g).textContent = label;
+      g.addEventListener("pointermove", (ev) => showTip(ev.clientX, ev.clientY, label));
+      g.addEventListener("pointerleave", hideTip);
+      g.addEventListener("focus", () => {
+        const r = g.getBoundingClientRect();
+        showTip(r.left, r.top, label);
+      });
+      g.addEventListener("blur", hideTip);
+    }
+  });
+
+  /* L's effective priority, on its own scale underneath. */
+  const py = (p) => prioTop + prioH - 4 - ((p - 1) / 2) * (prioH - 28);
+  svg("text", { x: 0, y: prioTop + 8 }, root).textContent = "L priority";
+  let path = "";
+  for (const s of view.tasks.L ? view.tasks.L.prios : []) {
+    path += `${path ? "L" : "M"}${x(s.from)},${py(s.prio)} L${x(s.to)},${py(s.prio)} `;
+  }
+  svg("path", { d: path, fill: "none", stroke: "var(--text)", "stroke-width": 2 }, root);
+  let lastLabel = null;
+  for (const s of view.tasks.L ? view.tasks.L.prios : []) {
+    if (s.prio !== lastLabel && x(s.to) - x(s.from) > 8) {
+      svg("text", { x: x(s.from) + 2, y: py(s.prio) - 3, class: "lane" }, root)
+        .textContent = s.prio;
+      lastLabel = s.prio;
+    }
+  }
+
+  const h = view.tasks.H;
+  if (h && h.asked !== null && h.asked + DEADLINE <= span) {
+    const dx = x(h.asked + DEADLINE);
+    svg("line", { x1: dx, x2: dx, y1: top - 4, y2: top + rowH + 4, stroke: "var(--bad)",
+                  "stroke-width": 2, "stroke-dasharray": "4 3" }, root);
+    svg("text", { x: dx, y: top - 7, "text-anchor": "middle" }, root)
+      .textContent = "H deadline";
+  }
+  return root;
+}
+
+function table(view, parent) {
+  const details = html("details", null, parent);
+  html("summary", "Show as a table", details);
+  const t = html("table", null, html("div", null, details, "scroll"));
+  const head = html("tr", null, html("thead", null, t));
+  ["Task", "From tick", "To tick", "State", "Priority"].forEach((c) => html("th", c, head));
+  const body = html("tbody", null, t);
+  for (const name of ["H", "M", "L"]) {
+    for (const bar of view.tasks[name] ? view.tasks[name].bars : []) {
+      const tr = html("tr", null, body);
+      [name, bar.from, bar.to, STATES[bar.kind], bar.prio].forEach((c) => html("td", c, tr));
+    }
+  }
+}
+
+let views = [];
+function render() {
+  const host = document.getElementById("runs");
+  const open = [...host.querySelectorAll("details")].map((d) => d.open);
+  host.textContent = "";
+  hideTip();
+  const span = Math.max(1, ...views.map((v) => v.end));
+  for (const view of views) {
+    const card = html("section", null, host, "card");
+    card.dataset.run = view.key;
+    html("h2", TITLES[view.key] || view.key, card);
+    const h = view.tasks.H;
+    if (h && h.waited !== null) {
+      const ok = h.waited <= DEADLINE;
+      html("p", `H waited ${h.waited} ticks: deadline of ${DEADLINE} ${ok ? "met\u00a0✓" : "missed\u00a0✗"}`,
+           card, "verdict " + (ok ? "good" : "bad"));
+    }
+    if (view.dropped)
+      html("p", `Incomplete: ${view.dropped} events did not fit in the trace buffer.`,
+           card, "verdict bad");
+    /* Draw at the real width, so text stays readable on a phone. */
+    card.appendChild(chart(view, span, Math.max(280, card.clientWidth - 26)));
+    table(view, card);
+  }
+  host.querySelectorAll("details").forEach((d, i) => { d.open = !!open[i]; });
+}
+
+function legend() {
+  const host = document.getElementById("legend");
+  for (const [kind, label] of Object.entries(STATES)) {
+    const item = html("span", null, host);
+    const icon = svg("svg", { viewBox: "0 0 22 14" }, item);
+    paint(icon, kind, 0, 1, 22, 12);
+    item.appendChild(document.createTextNode(label));
+  }
+}
+
+function load(text) {
+  const error = document.getElementById("error");
+  try {
+    views = parse(text).map(rebuild);
+    error.textContent = "";
+    render();
+  } catch (e) {
+    error.textContent = e.message;
+  }
+}
+
+const sample = document.getElementById("sample").textContent;
+legend();
+load(sample);
+document.getElementById("draw").addEventListener("click",
+  () => load(document.getElementById("input").value));
+document.getElementById("reset").addEventListener("click", () => load(sample));
+let width = window.innerWidth, timer = 0;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === width) return;
+  width = window.innerWidth;
+  clearTimeout(timer);
+  timer = setTimeout(render, 100);
+});
+window.addEventListener("scroll", hideTip, { passive: true });
+</script>
+</body>
+</html>

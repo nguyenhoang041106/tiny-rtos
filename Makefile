@@ -31,7 +31,7 @@ HOST_DEPS  = $(KERNEL_SRC) $(wildcard lib/*.c tests/host/fake_*.c) \
 APP_OBJ = $(patsubst %.c,$(BUILD)/%.o,$(wildcard app/*.c))
 APP     = $(BUILD)/rtos.elf
 
-.PHONY: all run test test-host test-target test-shell test-diff clean
+.PHONY: all run test test-host test-target test-shell test-diff test-viewer clean
 
 DIFF = $(BUILD)/tests/diff_runner.elf
 SEEDS ?= 300
@@ -45,6 +45,10 @@ run: $(APP)
 	    -kernel $(APP)
 
 test: test-host test-target test-shell test-diff
+
+# Needs Python Playwright with Chromium; not part of "make test".
+test-viewer:
+	@python3 tools/viewer_test.py
 
 test-diff: $(DIFF)
 	@python3 tools/diff_test.py $(DIFF) --count $(SEEDS)
