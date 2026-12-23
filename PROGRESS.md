@@ -51,3 +51,9 @@
 - Checked in Chromium at 1280, 375 and 320 px, light and dark: it recomputes
   H's waits as 230, 230 and 30 from the raw events, no sideways scrolling, no
   clipped labels. Screenshots reviewed by eye; two phone layout faults fixed.
+
+## Milestone 7: fault checks (done)
+- MPU stack guard, read-only code memory, divide-by-zero trap, and a fault
+  handler that names the task, the fault, the address and the registers.
+- Three QEMU tests crash on purpose; all three failed before the change
+  (hard fault or silence) and pass now. `make test`: 7/7 target tests.

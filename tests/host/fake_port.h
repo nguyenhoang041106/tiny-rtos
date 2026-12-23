@@ -8,6 +8,7 @@
 
 extern int fake_panics;
 extern const char *fake_panic_message;
+extern const uint32_t *fake_guard; /* last stack guard set */
 
 void fake_reset(void);       /* fresh kernel */
 void fake_tick(int count);   /* tick interrupts */

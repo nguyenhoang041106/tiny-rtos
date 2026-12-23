@@ -15,7 +15,25 @@
 #define SYST_RVR        REG32(0xE000E014u)
 #define SYST_CVR        REG32(0xE000E018u)
 
+#define SCB_CCR         REG32(0xE000ED14u)
+#define SCB_SHCSR       REG32(0xE000ED24u)
+#define MPU_CTRL        REG32(0xE000ED94u)
+#define MPU_RBAR        REG32(0xE000ED9Cu)
+#define MPU_RASR        REG32(0xE000EDA0u)
+
 #define ICSR_PENDSVSET  (1u << 28)
+#define CCR_DIV_0_TRP   (1u << 4)
+/* Enable the MemManage, BusFault and UsageFault handlers. */
+#define SHCSR_FAULTS    (7u << 16)
+#define MPU_ENABLE      (1u << 0)
+#define MPU_PRIVDEFENA  (1u << 2) /* the normal map outside the regions */
+#define RBAR_VALID      (1u << 4) /* the low bits name the region */
+/* Region 0: code memory, read-only (AP = 110), normal memory. */
+#define CODE_RASR       ((6u << 24) | (1u << 17) | \
+                         ((BOARD_CODE_SIZE_LOG2 - 1u) << 1) | 1u)
+/* Region 7: the stack guard, 32 bytes, no access, not executable. */
+#define GUARD_REGION    7u
+#define GUARD_RASR      ((1u << 28) | (4u << 1) | 1u)
 
 /* Interrupts at this priority value or a larger (less urgent) one are masked
  * in critical sections, and only they may call the kernel. */
@@ -94,8 +112,29 @@ void *port_init_stack(uint32_t *top, void (*entry)(void *), void *arg,
     return sp;
 }
 
+void port_set_guard(const uint32_t *guard)
+{
+    MPU_RBAR = (uint32_t)(uintptr_t)guard | RBAR_VALID | GUARD_REGION;
+    MPU_RASR = GUARD_RASR;
+    __asm volatile("dsb\nisb" ::: "memory");
+}
+
+/* Makes mistakes fault at once: writes to code memory (including through a
+ * null pointer), stack overflow into the guard and division by zero. */
+static void enable_fault_checks(void)
+{
+    MPU_RBAR = BOARD_CODE_BASE | RBAR_VALID;
+    MPU_RASR = CODE_RASR;
+    MPU_CTRL = MPU_ENABLE | MPU_PRIVDEFENA;
+    SCB_SHCSR |= SHCSR_FAULTS;
+    SCB_CCR |= CCR_DIV_0_TRP;
+    __asm volatile("dsb\nisb" ::: "memory");
+}
+
 void port_start(void)
 {
+    enable_fault_checks();
+
     /* PendSV and SysTick at the least urgent level, so a switch never
      * interrupts another handler. */
     SCB_SHPR3 |= 0xFFFF0000u;

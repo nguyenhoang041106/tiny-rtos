@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Runs test firmware in QEMU. A test passes if QEMU exits with status 0 and
-the output holds "PASS" and no "FAIL"."""
+the output holds "PASS" and no "FAIL".
 
+A test that is meant to crash prints "EXPECT <text>" lines first. It passes if
+QEMU then exits with status 3 (a kernel panic) and every text appears after
+them."""
+
+import re
 import subprocess
 import sys
 
@@ -25,11 +30,21 @@ def run(elf, timeout=60, extra=()):
     return p.returncode, p.stdout + p.stderr
 
 
+def passed(status, out):
+    if "FAIL" in out:
+        return False
+    expected = list(re.finditer(r"^EXPECT (.+?)\r?$", out, re.M))
+    if not expected:
+        return status == 0 and "PASS" in out
+    after = out[expected[-1].end():]
+    return status == 3 and all(m.group(1) in after for m in expected)
+
+
 def main():
     failed = 0
     for elf in sys.argv[1:]:
         status, out = run(elf)
-        ok = status == 0 and "PASS" in out and "FAIL" not in out
+        ok = passed(status, out)
         print(f"{'ok  ' if ok else 'FAIL'} {elf}")
         if not ok:
             failed += 1

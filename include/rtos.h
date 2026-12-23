@@ -14,7 +14,7 @@
 #define RTOS_NO_WAIT         0u
 #define RTOS_WAIT_FOREVER    0xFFFFFFFFu
 #define RTOS_MAX_TIMEOUT     0x7FFFFFFFu
-#define RTOS_MIN_STACK_WORDS 48u
+#define RTOS_MIN_STACK_WORDS 64u
 
 typedef uint32_t rtos_tick_t;
 

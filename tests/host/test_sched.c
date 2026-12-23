@@ -208,13 +208,28 @@ static void overflowed_stack_is_reported(void)
     spawn(&a, "a", 2, sa);
     spawn(&b, "b", 1, sb);
     rtos_start();
-    sa[0] = 0; /* something wrote past the bottom of a's stack */
+    a.stack[0] = 0; /* something wrote past the bottom of a's stack */
     rtos_delay(5);
     CHECK_EQ(fake_panics, 1);
 }
 
+static void each_switch_moves_the_stack_guard(void)
+{
+    fake_reset();
+    spawn(&a, "a", 2, sa);
+    spawn(&b, "b", 1, sb);
+    rtos_start();
+    CHECK(fake_guard >= sa && fake_guard < sa + STACK);
+    CHECK_EQ((uintptr_t)fake_guard % 32, 0);
+    CHECK(a.stack == fake_guard + 8); /* the usable part starts above it */
+    CHECK_EQ(a.stack + a.stack_words - sa, STACK);
+    rtos_delay(5);
+    CHECK(fake_guard >= sb && fake_guard < sb + STACK);
+}
+
 int main(void)
 {
+    RUN(each_switch_moves_the_stack_guard);
     RUN(highest_priority_runs_first);
     RUN(new_higher_task_preempts_at_once);
     RUN(delay_wakes_on_the_exact_tick);

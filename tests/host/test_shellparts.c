@@ -74,7 +74,7 @@ static void the_task_listing_reports_each_task(void)
     rtos_task_create(&a, "alpha", body, NULL, 1, sa, STACK);
     rtos_task_create(&h, "high", body, NULL, 3, sh, STACK);
     rtos_start();
-    sa[20] = 0; /* pretend the stack was used down to word 20 */
+    a.stack[20] = 0; /* pretend the stack was used down to word 20 */
     rtos_delay(10);
     fake_tick(2);
 

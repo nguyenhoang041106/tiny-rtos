@@ -2,6 +2,12 @@
 #ifndef BOARD_H
 #define BOARD_H
 
+/* Code memory, which the port makes read-only. */
+#define BOARD_CODE_BASE      0x00000000u
+#define BOARD_CODE_SIZE_LOG2 22u /* 4 MB */
+#define BOARD_RAM_BASE       0x20000000u
+#define BOARD_RAM_SIZE       0x00400000u
+
 #define BOARD_CPU_HZ 25000000u
 
 void board_init(void);

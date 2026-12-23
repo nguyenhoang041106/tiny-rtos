@@ -7,6 +7,7 @@
 
 int fake_panics;
 const char *fake_panic_message;
+const uint32_t *fake_guard;
 
 static unsigned depth;
 static int pending, started, in_isr;
@@ -63,6 +64,11 @@ void port_start(void)
     kernel_switch();
 }
 
+void port_set_guard(const uint32_t *guard)
+{
+    fake_guard = guard;
+}
+
 void port_panic(const char *message)
 {
     fake_panics++;
@@ -75,6 +81,7 @@ void fake_reset(void)
     pending = started = in_isr = 0;
     fake_panics = 0;
     fake_panic_message = NULL;
+    fake_guard = NULL;
     rtos_init();
 }
 

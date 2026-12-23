@@ -5,6 +5,9 @@
 
 #include "rtos.h"
 
+/* Words at the bottom of each stack that no code may touch. */
+#define KERNEL_GUARD_WORDS 8u
+
 extern rtos_task_t *volatile kernel_current;
 
 /* Called by the port. */

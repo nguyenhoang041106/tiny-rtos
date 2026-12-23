@@ -20,6 +20,8 @@ void *port_init_stack(uint32_t *top, void (*entry)(void *), void *arg,
 /* Starts the tick and runs kernel_current, unmasking interrupts as it does.
  * Called inside a critical section. Does not return on hardware. */
 void port_start(void);
+/* Forbids all access to the 32 bytes at `guard`, which is 32-byte aligned. */
+void port_set_guard(const uint32_t *guard);
 void port_panic(const char *message);
 
 #endif

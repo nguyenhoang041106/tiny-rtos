@@ -202,6 +202,7 @@ void kernel_switch(void)
         next->switches++;
         kernel_trace(RTOS_EV_RUN, next, 0);
     }
+    port_set_guard(next->stack - KERNEL_GUARD_WORDS);
 }
 
 /* ---- public API ----------------------------------------------------- */
@@ -262,13 +263,20 @@ static rtos_status_t create(rtos_task_t *task, const char *name,
     memset(task, 0, sizeof *task);
     for (size_t i = 0; i < stack_words; i++)
         stack[i] = STACK_FILL;
+
+    /* The lowest aligned 32-byte block is the guard, which the port makes
+     * inaccessible while the task runs. The task gets what lies above it. */
+    uint32_t *guard = (uint32_t *)(((uintptr_t)stack + 31u) & ~(uintptr_t)31u);
+    uint32_t *usable = guard + KERNEL_GUARD_WORDS;
+    stack_words -= (size_t)(usable - stack);
+
     task->name = name;
-    task->stack = stack;
+    task->stack = usable;
     task->stack_words = stack_words;
     task->base_priority = task->priority = (uint8_t)priority;
     node_init(&task->run_node, task);
     node_init(&task->wait_node, task);
-    task->sp = port_init_stack(stack + stack_words, entry, arg, rtos_task_exit);
+    task->sp = port_init_stack(usable + stack_words, entry, arg, rtos_task_exit);
 
     if (listed) {
         task->next_all = next_all;
@@ -331,6 +339,7 @@ void rtos_start(void)
     started = true;
     kernel_current = ready_top();
     kernel_current->switches = 1;
+    port_set_guard(kernel_current->stack - KERNEL_GUARD_WORDS);
     port_start(); /* unmasks as the first task begins */
     port_exit_critical(key); /* only reached by the PC test port */
 }
