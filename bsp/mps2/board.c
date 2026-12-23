@@ -7,10 +7,21 @@
 #define UART_DATA     (*(volatile uint32_t *)(UART0_BASE + 0x00))
 #define UART_STATE    (*(volatile uint32_t *)(UART0_BASE + 0x04))
 #define UART_CTRL     (*(volatile uint32_t *)(UART0_BASE + 0x08))
+#define UART_INTCLEAR (*(volatile uint32_t *)(UART0_BASE + 0x0C))
 #define UART_BAUDDIV  (*(volatile uint32_t *)(UART0_BASE + 0x10))
 
 #define STATE_TX_FULL 1u
+#define STATE_RX_FULL 2u
 #define CTRL_TX_EN    1u
+#define CTRL_RX_EN    2u
+#define CTRL_RX_IRQ   8u
+#define INT_RX        2u
+
+#define NVIC_ISER0    (*(volatile uint32_t *)0xE000E100u)
+#define NVIC_IPR      ((volatile uint8_t *)0xE000E400u)
+#define UART0_RX_IRQ  0
+/* Less urgent than the kernel's mask, so the handler may call the kernel. */
+#define UART0_RX_PRIO 0xA0u
 
 void board_init(void)
 {
@@ -27,8 +38,28 @@ void board_putc(char c)
 
 void board_puts(const char *s)
 {
-    while (*s)
-        board_putc(*s++);
+    for (; *s; s++) {
+        if (*s == '\n')
+            board_putc('\r');
+        board_putc(*s);
+    }
+}
+
+void board_uart_rx_start(void)
+{
+    NVIC_IPR[UART0_RX_IRQ] = UART0_RX_PRIO;
+    NVIC_ISER0 = 1u << UART0_RX_IRQ;
+    UART_CTRL = CTRL_TX_EN | CTRL_RX_EN | CTRL_RX_IRQ;
+}
+
+void board_uart_rx_ack(void)
+{
+    UART_INTCLEAR = INT_RX;
+}
+
+int board_getc(void)
+{
+    return (UART_STATE & STATE_RX_FULL) ? (int)(UART_DATA & 0xFFu) : -1;
 }
 
 void board_exit(int status)

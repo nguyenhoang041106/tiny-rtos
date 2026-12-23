@@ -30,6 +30,9 @@ void kernel_panic(const char *message);
 /* RTOS_OK if a call that may wait for timeout is allowed to be made at all. */
 rtos_status_t kernel_check_timeout(rtos_tick_t timeout);
 
+void kernel_trace(rtos_event_t type, const rtos_task_t *task, uint8_t value);
+void kernel_trace_reset(void);
+
 /* Wait queues. */
 void waitq_init(rtos_waitq_t *queue);
 rtos_task_t *waitq_first(const rtos_waitq_t *queue);

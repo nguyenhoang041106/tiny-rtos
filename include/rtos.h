@@ -61,6 +61,7 @@ typedef struct rtos_task {
     uint8_t priority; /* effective: may be raised by inheritance */
     uint8_t state;    /* rtos_task_state_t */
     uint8_t wait_result;
+    uint8_t id; /* creation order, used in traces */
     rtos_tick_t wake_tick;
     rtos_waitq_t *waiting_in;
     void *transfer;     /* item being sent or received through a queue */
@@ -115,6 +116,36 @@ rtos_status_t rtos_delay(rtos_tick_t ticks);
 /* Sleeps until *last + period, then advances *last. Returns RTOS_TIMEOUT
  * without sleeping if that moment has already passed. */
 rtos_status_t rtos_delay_until(rtos_tick_t *last, rtos_tick_t period);
+
+/* A copy of each task's state, in creation order. Returns how many. */
+typedef struct {
+    const char *name;
+    uint8_t id, state, priority, base_priority;
+    uint32_t run_ticks, switches;
+    size_t stack_words, stack_unused;
+} rtos_task_info_t;
+size_t rtos_task_list(rtos_task_info_t *out, size_t max);
+
+/* Event trace into a caller's buffer. It stops filling when full. */
+typedef enum {
+    RTOS_EV_RUN = 1, /* switched in */
+    RTOS_EV_READY,   /* woken or created; value: priority */
+    RTOS_EV_SLEEP,
+    RTOS_EV_BLOCK,   /* waiting for an object */
+    RTOS_EV_PRIO,    /* effective priority changed; value: new priority */
+    RTOS_EV_EXIT,
+    RTOS_EV_MARK,    /* from rtos_trace_mark; value: the mark */
+} rtos_event_t;
+
+typedef struct {
+    uint32_t tick;
+    uint8_t type, task, value;
+} rtos_trace_event_t;
+
+void rtos_trace_start(rtos_trace_event_t *buffer, size_t capacity);
+/* Returns the number stored; *dropped gets the number that did not fit. */
+size_t rtos_trace_stop(size_t *dropped);
+void rtos_trace_mark(uint8_t value);
 
 /* Every timeout is in ticks: RTOS_NO_WAIT, a count up to RTOS_MAX_TIMEOUT, or
  * RTOS_WAIT_FOREVER. Interrupt handlers may call anything here that does not

@@ -28,11 +28,26 @@ HOST_TESTS = $(patsubst tests/host/%.c,$(BUILD)/host/%, \
 HOST_DEPS  = $(KERNEL_SRC) $(wildcard lib/*.c tests/host/fake_*.c) \
              $(wildcard include/*.h kernel/*.h lib/*.h tests/host/*.h)
 
-.PHONY: all test test-host test-target clean
+APP_OBJ = $(patsubst %.c,$(BUILD)/%.o,$(wildcard app/*.c))
+APP     = $(BUILD)/rtos.elf
 
-all: $(TARGET_TESTS)
+.PHONY: all run test test-host test-target test-shell clean
 
-test: test-host test-target
+all: $(APP) $(TARGET_TESTS)
+
+# Type "help" at the prompt; "exit" or Ctrl-A X leaves QEMU.
+run: $(APP)
+	$(QEMU) -machine mps2-an385 -nographic -monitor none -serial stdio \
+	    -semihosting-config enable=on,target=native -icount shift=5 \
+	    -kernel $(APP)
+
+test: test-host test-target test-shell
+
+test-shell: $(APP)
+	@python3 tools/shell_session.py $(APP) $(BUILD)/demo_output.txt
+
+$(APP): $(APP_OBJ) $(TARGET_OBJ)
+	$(CC) $(LDFLAGS) $^ -o $@
 
 test-host: $(HOST_TESTS)
 	@for t in $(HOST_TESTS); do echo "== $$t"; $$t || exit 1; done

@@ -28,3 +28,10 @@
 - Checked: 12 cases on the PC. Two planted bugs (no chain propagation, dropping
   straight to base priority on release) each made some fail. In QEMU, four tasks
   reach 309 of 1200 increments without the mutex and 1200 of 1200 with it.
+
+## Milestone 4: shell and priority inversion demo (done, core complete)
+- Interrupt-driven serial input, line editing, `help ps uptime demo trace exit`.
+- Demo: semaphore and plain mutex leave H waiting 230 ticks, priority
+  inheritance 30. Both figures were worked out by hand first:
+  (40 - 10) + 200 = 230 and 40 - 10 = 30.
+- Checked: a scripted serial session types at the shell and asserts them.

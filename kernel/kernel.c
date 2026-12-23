@@ -18,6 +18,7 @@ static rtos_node_t ready[RTOS_PRIORITIES];
 static uint32_t ready_bits; /* bit n set: ready[n] is not empty */
 static rtos_node_t sleepers; /* earliest wake tick first */
 static rtos_task_t *all_tasks;
+static uint8_t next_id;
 static volatile rtos_tick_t ticks;
 static bool started;
 
@@ -109,6 +110,7 @@ void kernel_block(rtos_waitq_t *queue, rtos_tick_t timeout)
     t->state = queue ? RTOS_TASK_BLOCKED : RTOS_TASK_SLEEPING;
     if (queue)
         waitq_insert(queue, t);
+    kernel_trace(queue ? RTOS_EV_BLOCK : RTOS_EV_SLEEP, t, 0);
     if (timeout != RTOS_WAIT_FOREVER)
         sleepers_add(t, timeout);
     port_yield();
@@ -122,6 +124,7 @@ void kernel_wake(rtos_task_t *task, rtos_status_t result)
         list_remove(&task->run_node); /* cancel the timeout */
     task->wait_result = (uint8_t)result;
     ready_add(task, false);
+    kernel_trace(RTOS_EV_READY, task, task->priority);
 }
 
 void kernel_reschedule(void)
@@ -134,6 +137,7 @@ void kernel_set_effective_priority(rtos_task_t *task, unsigned priority)
 {
     if (task->priority == priority)
         return;
+    kernel_trace(RTOS_EV_PRIO, task, (uint8_t)priority);
     if (task->state == RTOS_TASK_READY) {
         bool lowered_while_running =
             task == kernel_current && priority < task->priority;
@@ -193,12 +197,38 @@ void kernel_switch(void)
         kernel_panic("stack overflow");
 
     rtos_task_t *next = ready_top();
-    if (next != old)
-        next->switches++;
     kernel_current = next;
+    if (next != old) {
+        next->switches++;
+        kernel_trace(RTOS_EV_RUN, next, 0);
+    }
 }
 
 /* ---- public API ----------------------------------------------------- */
+
+size_t rtos_task_list(rtos_task_info_t *out, size_t max)
+{
+    size_t n = 0;
+    uint32_t key = port_enter_critical();
+    for (rtos_task_t *t = all_tasks; t && n < max; t = t->next_all, n++) {
+        size_t unused = 0;
+        while (unused < t->stack_words && t->stack[unused] == STACK_FILL)
+            unused++;
+        out[n] = (rtos_task_info_t){
+            .name = t->name,
+            .id = t->id,
+            .state = t->state,
+            .priority = t->priority,
+            .base_priority = t->base_priority,
+            .run_ticks = t->run_ticks,
+            .switches = t->switches,
+            .stack_words = t->stack_words,
+            .stack_unused = unused,
+        };
+    }
+    port_exit_critical(key);
+    return n;
+}
 
 uint32_t rtos_critical_enter(void)
 {
@@ -227,6 +257,7 @@ static rtos_status_t create(rtos_task_t *task, const char *name,
     for (rtos_task_t *t = all_tasks; t; t = t->next_all)
         listed = listed || t == task;
     rtos_task_t *next_all = listed ? task->next_all : NULL;
+    uint8_t id = listed ? task->id : 0;
 
     memset(task, 0, sizeof *task);
     for (size_t i = 0; i < stack_words; i++)
@@ -250,6 +281,8 @@ static rtos_status_t create(rtos_task_t *task, const char *name,
     }
 
     ready_add(task, false);
+    task->id = listed ? id : next_id++;
+    kernel_trace(RTOS_EV_READY, task, task->priority);
     kernel_reschedule();
     port_exit_critical(key);
     return RTOS_OK;
@@ -283,6 +316,8 @@ void rtos_init(void)
     list_init(&sleepers);
     ready_bits = 0;
     all_tasks = NULL;
+    next_id = 0;
+    kernel_trace_reset();
     kernel_current = NULL;
     ticks = 0;
     started = false;
@@ -328,6 +363,7 @@ void rtos_task_exit(void)
         kernel_panic("task exited holding a mutex");
     ready_remove(t);
     t->state = RTOS_TASK_DONE;
+    kernel_trace(RTOS_EV_EXIT, t, 0);
     port_yield();
     port_exit_critical(key);
     /* On hardware the switch happens above and this is never reached. */
