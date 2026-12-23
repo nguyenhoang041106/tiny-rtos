@@ -64,6 +64,8 @@ typedef struct rtos_task {
     rtos_tick_t wake_tick;
     rtos_waitq_t *waiting_in;
     void *transfer;     /* item being sent or received through a queue */
+    struct rtos_mutex *blocked_on; /* mutex this task is waiting for */
+    struct rtos_mutex *held;       /* mutexes this task owns */
     uint32_t run_ticks; /* ticks that arrived while this task was running */
     uint32_t switches;  /* times it was switched in */
 } rtos_task_t;
@@ -78,6 +80,18 @@ typedef struct {
     size_t item_size, capacity, head, count;
     rtos_waitq_t senders, receivers;
 } rtos_queue_t;
+
+typedef enum {
+    RTOS_MUTEX_INHERIT = 0, /* the owner inherits its waiters' priority */
+    RTOS_MUTEX_NO_INHERIT,  /* only to demonstrate priority inversion */
+} rtos_mutex_protocol_t;
+
+typedef struct rtos_mutex {
+    rtos_task_t *owner;
+    struct rtos_mutex *next_held;
+    rtos_waitq_t waiters;
+    bool inherits;
+} rtos_mutex_t;
 
 /* Kernel. Call rtos_init(), create tasks, then rtos_start(). */
 void rtos_init(void);
@@ -120,5 +134,13 @@ rtos_status_t rtos_queue_send(rtos_queue_t *queue, const void *item,
 rtos_status_t rtos_queue_receive(rtos_queue_t *queue, void *item,
                                  rtos_tick_t timeout);
 size_t rtos_queue_count(const rtos_queue_t *queue);
+
+/* Mutex. Owned by a task, so not usable from interrupt handlers. Locking one
+ * you already hold, or one that would close a cycle of tasks waiting on each
+ * other, returns RTOS_ERR_DEADLOCK. */
+rtos_status_t rtos_mutex_init(rtos_mutex_t *mutex,
+                              rtos_mutex_protocol_t protocol);
+rtos_status_t rtos_mutex_lock(rtos_mutex_t *mutex, rtos_tick_t timeout);
+rtos_status_t rtos_mutex_unlock(rtos_mutex_t *mutex);
 
 #endif

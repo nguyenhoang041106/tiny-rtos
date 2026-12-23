@@ -21,6 +21,11 @@ void kernel_block(rtos_waitq_t *queue, rtos_tick_t timeout);
 void kernel_wake(rtos_task_t *task, rtos_status_t result);
 void kernel_set_effective_priority(rtos_task_t *task, unsigned priority);
 void kernel_reschedule(void); /* request a switch if it is due */
+/* Recomputes a task's effective priority and follows the chain of mutex
+ * owners for as long as something changes. */
+void kernel_update_priority(rtos_task_t *task);
+/* A task stopped waiting for its mutex without getting it. */
+void kernel_abandon_mutex(rtos_task_t *task);
 void kernel_panic(const char *message);
 /* RTOS_OK if a call that may wait for timeout is allowed to be made at all. */
 rtos_status_t kernel_check_timeout(rtos_tick_t timeout);

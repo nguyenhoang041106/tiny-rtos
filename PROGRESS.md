@@ -21,3 +21,10 @@
 - Checked: 11 cases on the PC; in QEMU, 2000 items through a 4-slot queue sum
   to 2000*2001/2, and a real interrupt wakes a higher-priority task before the
   next statement runs, but not inside a critical section.
+
+## Milestone 3: mutex with priority inheritance (done)
+- Inheritance along chains of owners, correct with several mutexes released in
+  any order, withdrawn when a waiter times out; deadlock cycles are refused.
+- Checked: 12 cases on the PC. Two planted bugs (no chain propagation, dropping
+  straight to base priority on release) each made some fail. In QEMU, four tasks
+  reach 309 of 1200 increments without the mutex and 1200 of 1200 with it.

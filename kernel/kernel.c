@@ -165,6 +165,8 @@ void kernel_tick(void)
             if ((int32_t)(ticks - t->wake_tick) < 0)
                 break;
             kernel_wake(t, RTOS_TIMEOUT);
+            if (t->blocked_on)
+                kernel_abandon_mutex(t);
         }
 
         /* One tick is one time slice. */
@@ -188,7 +190,7 @@ void kernel_switch(void)
     rtos_task_t *old = kernel_current;
     if (old && (old->stack[0] != STACK_FILL ||
                 (uint32_t *)old->sp < old->stack))
-        kernel_panic(old->name);
+        kernel_panic("stack overflow");
 
     rtos_task_t *next = ready_top();
     if (next != old)
@@ -322,6 +324,8 @@ void rtos_task_exit(void)
 {
     uint32_t key = port_enter_critical();
     rtos_task_t *t = kernel_current;
+    if (t->held) /* its waiters would be stuck for ever */
+        kernel_panic("task exited holding a mutex");
     ready_remove(t);
     t->state = RTOS_TASK_DONE;
     port_yield();
@@ -339,7 +343,7 @@ rtos_status_t rtos_task_set_priority(rtos_task_t *task, unsigned priority)
         return RTOS_ERR_PARAM;
     uint32_t key = port_enter_critical();
     task->base_priority = (uint8_t)priority;
-    kernel_set_effective_priority(task, priority);
+    kernel_update_priority(task);
     kernel_reschedule();
     port_exit_critical(key);
     return RTOS_OK;
