@@ -41,8 +41,8 @@ exit QEMU with a status code, so tests can report pass or fail.
 | `tools/` | test runners, reference model, trace viewer | no |
 
 The kernel reaches the CPU only through `port.h` (enter/exit critical section,
-request a context switch, initialise a stack, start the first task, read a
-cycle counter). That seam lets the whole kernel be unit tested on the PC under
+request a context switch, initialise a stack, start the first task, set the
+stack guard, stop with a message). That seam lets the whole kernel be unit tested on the PC under
 AddressSanitizer.
 
 ## Scheduling rules
@@ -62,6 +62,8 @@ written from.
 - Waiters on a semaphore, mutex or queue are served highest priority first,
   first come first served within a priority.
 - A released mutex or posted semaphore is handed straight to the first waiter.
+- The lowest 32-byte block of each stack is a guard with no access, and code
+  memory is read-only, so the usual memory mistakes fault at once.
 - A task's effective priority is the maximum of its base priority and the
   priorities of the first waiters on the inheriting mutexes it owns. This
   follows chains of owners, and is recalculated when a waiter gives up.
