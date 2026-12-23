@@ -22,6 +22,8 @@ void kernel_wake(rtos_task_t *task, rtos_status_t result);
 void kernel_set_effective_priority(rtos_task_t *task, unsigned priority);
 void kernel_reschedule(void); /* request a switch if it is due */
 void kernel_panic(const char *message);
+/* RTOS_OK if a call that may wait for timeout is allowed to be made at all. */
+rtos_status_t kernel_check_timeout(rtos_tick_t timeout);
 
 /* Wait queues. */
 void waitq_init(rtos_waitq_t *queue);

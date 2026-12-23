@@ -95,6 +95,13 @@ bool kernel_can_block(void)
     return started && !port_in_isr() && !port_interrupts_masked();
 }
 
+rtos_status_t kernel_check_timeout(rtos_tick_t timeout)
+{
+    return timeout > RTOS_MAX_TIMEOUT && timeout != RTOS_WAIT_FOREVER
+               ? RTOS_ERR_PARAM
+               : RTOS_OK;
+}
+
 void kernel_block(rtos_waitq_t *queue, rtos_tick_t timeout)
 {
     rtos_task_t *t = kernel_current;

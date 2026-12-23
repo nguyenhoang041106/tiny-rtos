@@ -14,3 +14,10 @@
 - Checked: 14 scheduler cases on the PC; in QEMU, two tasks verify r4-r11 while
   being time-sliced. With r8-r11 deliberately dropped from the switch, that
   test fails, so it does detect a broken switch.
+
+## Milestone 2: semaphores and queues (done)
+- Counting semaphores and fixed-size queues with timeouts, priority-ordered
+  waiting, direct handoff, use from interrupt handlers.
+- Checked: 11 cases on the PC; in QEMU, 2000 items through a 4-slot queue sum
+  to 2000*2001/2, and a real interrupt wakes a higher-priority task before the
+  next statement runs, but not inside a critical section.

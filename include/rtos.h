@@ -63,9 +63,21 @@ typedef struct rtos_task {
     uint8_t wait_result;
     rtos_tick_t wake_tick;
     rtos_waitq_t *waiting_in;
+    void *transfer;     /* item being sent or received through a queue */
     uint32_t run_ticks; /* ticks that arrived while this task was running */
     uint32_t switches;  /* times it was switched in */
 } rtos_task_t;
+
+typedef struct {
+    uint32_t count, max;
+    rtos_waitq_t waiters;
+} rtos_sem_t;
+
+typedef struct {
+    uint8_t *storage;
+    size_t item_size, capacity, head, count;
+    rtos_waitq_t senders, receivers;
+} rtos_queue_t;
 
 /* Kernel. Call rtos_init(), create tasks, then rtos_start(). */
 void rtos_init(void);
@@ -89,5 +101,24 @@ rtos_status_t rtos_delay(rtos_tick_t ticks);
 /* Sleeps until *last + period, then advances *last. Returns RTOS_TIMEOUT
  * without sleeping if that moment has already passed. */
 rtos_status_t rtos_delay_until(rtos_tick_t *last, rtos_tick_t period);
+
+/* Every timeout is in ticks: RTOS_NO_WAIT, a count up to RTOS_MAX_TIMEOUT, or
+ * RTOS_WAIT_FOREVER. Interrupt handlers may call anything here that does not
+ * have to wait; a call that would have to returns RTOS_ERR_CONTEXT. */
+
+/* Counting semaphore. Anyone may post it, so it has no owner. */
+rtos_status_t rtos_sem_init(rtos_sem_t *sem, uint32_t initial, uint32_t max);
+rtos_status_t rtos_sem_wait(rtos_sem_t *sem, rtos_tick_t timeout);
+rtos_status_t rtos_sem_post(rtos_sem_t *sem);
+
+/* Fixed-size message queue. storage holds item_size * capacity bytes. Items
+ * are copied in with interrupts masked, so keep them small. */
+rtos_status_t rtos_queue_init(rtos_queue_t *queue, void *storage,
+                              size_t item_size, size_t capacity);
+rtos_status_t rtos_queue_send(rtos_queue_t *queue, const void *item,
+                              rtos_tick_t timeout);
+rtos_status_t rtos_queue_receive(rtos_queue_t *queue, void *item,
+                                 rtos_tick_t timeout);
+size_t rtos_queue_count(const rtos_queue_t *queue);
 
 #endif
