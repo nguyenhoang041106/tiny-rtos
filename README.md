@@ -2,7 +2,8 @@
 
 A small preemptive real-time operating system for ARM Cortex-M3, written from
 scratch in C and run in QEMU. About 1,400 lines of kernel and port code, no
-dynamic memory, no third-party code.
+dynamic memory. It uses nothing from outside but the compiler and a few C
+library functions such as `memcpy`.
 
 - Fixed-priority preemptive scheduler, round-robin among equal priorities
 - Counting semaphores, message queues, mutexes, all with timeouts

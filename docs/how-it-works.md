@@ -165,8 +165,10 @@ So there is always something to run. It sleeps the processor until the next
 interrupt.
 
 **What happens on a timeout that falls on the same tick as a release?**
-The tick handles timeouts first, and the tick interrupt is more urgent than any
-task, so the waiter has timed out before the owner can release.
+Both are done with interrupts masked, so one goes first and the other sees the
+result. If the tick goes first, the waiter has left the queue and gets
+`RTOS_TIMEOUT`. If the release goes first, it cancels the timeout and the waiter
+gets the lock. It never gets both.
 
 **Semaphore or mutex?**
 A mutex protects a resource and has an owner. A semaphore signals that
@@ -185,8 +187,8 @@ detects that at the second lock and returns an error.
 **Can a mutex be locked from an interrupt?**
 No. An interrupt is not a task, so it can neither own a lock nor wait.
 
-**Why can't a task with a higher priority number starve forever?**
-It can starve lower ones: that is what fixed priority means. Meeting deadlines
+**Can a low-priority task starve?**
+Yes, if more urgent tasks never stop: that is what fixed priority means. Meeting deadlines
 is the designer's job, by choosing priorities (for periodic tasks, shorter
 period means higher priority) and checking the load.
 
