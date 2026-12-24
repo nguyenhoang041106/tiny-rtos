@@ -14,5 +14,8 @@ void fake_reset(void);       /* fresh kernel */
 void fake_tick(int count);   /* tick interrupts */
 void fake_isr_begin(void);
 void fake_isr_end(void);     /* performs any pending switch */
+/* While held, a requested switch stays pending, as it does while an interrupt
+ * is served ahead of it. */
+void fake_hold_switches(bool hold);
 
 #endif

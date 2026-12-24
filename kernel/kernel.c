@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "format.h"
 #include "list.h"
 #include "port.h"
 
@@ -17,6 +18,8 @@ rtos_task_t *volatile kernel_current;
 static rtos_node_t ready[RTOS_PRIORITIES];
 static uint32_t ready_bits; /* bit n set: ready[n] is not empty */
 static rtos_node_t sleepers; /* earliest wake tick first */
+static rtos_task_t *last_ran[RTOS_PRIORITIES]; /* latest holder of the CPU */
+static uint32_t ran_bits; /* priorities that had the CPU since the last tick */
 static rtos_task_t *all_tasks;
 static uint8_t next_id;
 static volatile rtos_tick_t ticks;
@@ -49,6 +52,30 @@ static rtos_task_t *ready_top(void)
     /* The idle task is always ready, so the bitmap is never zero. */
     unsigned top = 31u - (unsigned)__builtin_clz(ready_bits);
     return ready[top].next->owner;
+}
+
+/* ---- time slices ---------------------------------------------------- */
+
+static void note_ran(rtos_task_t *t)
+{
+    last_ran[t->priority] = t;
+    ran_bits |= 1u << t->priority;
+}
+
+/* One tick is one time slice. A task's slice ends at the first tick after it
+ * has had the CPU, whether or not it is the one the tick interrupts: otherwise
+ * a more urgent task that always runs across the tick would leave the same
+ * task at the front of a lower list for ever. */
+static void end_slices(void)
+{
+    for (; ran_bits; ran_bits &= ran_bits - 1u) {
+        unsigned p = (unsigned)__builtin_ctz(ran_bits);
+        rtos_node_t *node = &last_ran[p]->run_node; /* compared, not read */
+        if (ready[p].next == node) {
+            list_remove(node);
+            list_push_back(&ready[p], node);
+        }
+    }
 }
 
 /* ---- wait queues ---------------------------------------------------- */
@@ -173,12 +200,8 @@ void kernel_tick(void)
                 kernel_abandon_mutex(t);
         }
 
-        /* One tick is one time slice. */
-        if (running->state == RTOS_TASK_READY &&
-            ready[running->priority].next == &running->run_node) {
-            list_remove(&running->run_node);
-            list_push_back(&ready[running->priority], &running->run_node);
-        }
+        note_ran(running);
+        end_slices();
         kernel_reschedule();
     }
     port_exit_critical(key);
@@ -192,11 +215,18 @@ void kernel_panic(const char *message)
 void kernel_switch(void)
 {
     rtos_task_t *old = kernel_current;
-    if (old && (old->stack[0] != STACK_FILL ||
-                (uint32_t *)old->sp < old->stack))
-        kernel_panic("stack overflow");
+    if (old) {
+        if (old->stack[0] != STACK_FILL || (uint32_t *)old->sp < old->stack) {
+            static char message[64];
+            fmt_snprintf(message, sizeof message, "stack overflow in task %s",
+                         old->name);
+            kernel_panic(message);
+        }
+        note_ran(old);
+    }
 
     rtos_task_t *next = ready_top();
+    note_ran(next);
     kernel_current = next;
     if (next != old) {
         next->switches++;
@@ -248,7 +278,9 @@ static rtos_status_t create(rtos_task_t *task, const char *name,
 {
     uint32_t key = port_enter_critical();
     for (rtos_task_t *t = all_tasks; t; t = t->next_all) {
-        if (t == task && t->state != RTOS_TASK_DONE) {
+        /* A finished task is still current until the switch happens. */
+        if (t == task &&
+            (t->state != RTOS_TASK_DONE || t == kernel_current)) {
             port_exit_critical(key);
             return RTOS_ERR_PARAM;
         }
@@ -323,6 +355,7 @@ void rtos_init(void)
         list_init(&ready[i]);
     list_init(&sleepers);
     ready_bits = 0;
+    ran_bits = 0;
     all_tasks = NULL;
     next_id = 0;
     kernel_trace_reset();
@@ -364,8 +397,35 @@ rtos_task_t *rtos_self(void)
     return kernel_current;
 }
 
+rtos_status_t rtos_task_release(rtos_task_t *task)
+{
+    rtos_status_t status = RTOS_ERR_PARAM;
+    uint32_t key = port_enter_critical();
+    for (rtos_task_t **link = &all_tasks; *link; link = &(*link)->next_all) {
+        if (*link != task)
+            continue;
+        if (task->state == RTOS_TASK_DONE && task != kernel_current) {
+            *link = task->next_all;
+            status = RTOS_OK;
+        }
+        break;
+    }
+    port_exit_critical(key);
+    return status;
+}
+
 void rtos_task_exit(void)
 {
+    /* In either case the switch could never happen and the system would hang
+     * without a word. */
+    if (port_in_isr() || !kernel_current) {
+        kernel_panic("rtos_task_exit called outside a task");
+        return;
+    }
+    if (port_interrupts_masked()) {
+        kernel_panic("task exited inside a critical section");
+        return;
+    }
     uint32_t key = port_enter_critical();
     rtos_task_t *t = kernel_current;
     if (t->held) /* its waiters would be stuck for ever */

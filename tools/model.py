@@ -49,6 +49,7 @@ class Model:
         for t in self.tasks:
             self.ready.setdefault(t.prio, []).append(t)
         self.running = None
+        self.ran = {}  # priority -> last task of it to have the CPU
         self.log = []
         self.stats = {"boost": 0, "chain": 0, "disinherit_on_timeout": 0,
                       "deadlock": 0, "mutex_handoff": 0, "queue_block": 0,
@@ -239,6 +240,10 @@ class Model:
     def run_until_time_must_pass(self):
         while True:
             t = self.top()
+            if t is not self.running:
+                for x in (self.running, t):
+                    if x is not None:
+                        self.ran[x.prio] = x
             self.running = t
             if t is None:
                 return
@@ -274,10 +279,15 @@ class Model:
                 self.recompute()
                 if self.owner[waited_for].prio < before:
                     self.stats["disinherit_on_timeout"] += 1
-        if running is not None and running.state == "ready":
-            level = self.ready[running.prio]
-            if level and level[0] is running:
+        # End the slice of every task that has had the CPU since the last
+        # tick and is still first at its priority.
+        if running is not None:
+            self.ran[running.prio] = running
+        for prio, t in self.ran.items():
+            level = self.ready[prio]
+            if level and level[0] is t:
                 level.append(level.pop(0))
+        self.ran = {}
 
     def run(self):
         self.run_until_time_must_pass()

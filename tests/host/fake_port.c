@@ -10,11 +10,11 @@ const char *fake_panic_message;
 const uint32_t *fake_guard;
 
 static unsigned depth;
-static int pending, started, in_isr;
+static int pending, started, in_isr, held;
 
 static void run_pending_switch(void)
 {
-    if (pending && started && depth == 0 && !in_isr) {
+    if (pending && started && depth == 0 && !in_isr && !held) {
         pending = 0;
         kernel_switch();
     }
@@ -78,7 +78,7 @@ void port_panic(const char *message)
 void fake_reset(void)
 {
     depth = 0;
-    pending = started = in_isr = 0;
+    pending = started = in_isr = held = 0;
     fake_panics = 0;
     fake_panic_message = NULL;
     fake_guard = NULL;
@@ -93,6 +93,12 @@ void fake_isr_begin(void)
 void fake_isr_end(void)
 {
     in_isr = 0;
+    run_pending_switch();
+}
+
+void fake_hold_switches(bool hold)
+{
+    held = hold;
     run_pending_switch();
 }
 

@@ -110,6 +110,10 @@ rtos_status_t rtos_task_create(rtos_task_t *task, const char *name,
                                size_t stack_words);
 rtos_task_t *rtos_self(void);
 void rtos_task_exit(void); /* also what returning from the entry does */
+/* The kernel keeps a finished task, to list it, until it is created again or
+ * released. Only after releasing it may its block and stack be used for
+ * anything else. */
+rtos_status_t rtos_task_release(rtos_task_t *task);
 rtos_status_t rtos_task_set_priority(rtos_task_t *task, unsigned priority);
 void rtos_yield(void);
 rtos_status_t rtos_delay(rtos_tick_t ticks);

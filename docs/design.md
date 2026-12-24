@@ -53,11 +53,13 @@ written from.
 - Priorities 0 to 31. A larger number is more urgent. 0 is the idle task.
 - The running task is always the first task of the highest non-empty ready list.
 - A task that becomes ready joins the back of its priority's list.
-- A task preempted by a higher priority keeps its place at the front.
+- A task preempted by a higher priority keeps its place at the front, until the
+  next tick.
 - On each tick, in this order: the tick is charged to the running task; tasks
   whose timeout ends are made ready, in the order their waits end and then the
-  order they started waiting; then the running task, if still first in its
-  list, moves to the back of it.
+  order they started waiting; then, in every priority list, if the task of that
+  priority that most recently had the CPU had it since the previous tick and is
+  still first, it moves to the back.
 - Yield moves the running task to the back of its list.
 - Waiters on a semaphore, mutex or queue are served highest priority first,
   first come first served within a priority.
