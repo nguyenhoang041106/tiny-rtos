@@ -1,5 +1,7 @@
 #include "line.h"
 
+enum { ESCAPE_NONE, ESCAPE_STARTED, ESCAPE_CSI, ESCAPE_SS3 };
+
 void line_init(line_t *line)
 {
     line->length = 0;
@@ -7,19 +9,41 @@ void line_init(line_t *line)
     line->after_cr = false;
 }
 
+/* Arrow and function keys arrive as ESC '[' parameters final, or ESC 'O'
+ * final. Returns false for a character that is not part of such a sequence,
+ * so that it is treated as ordinary typing: a lone Esc loses nothing. */
+static bool in_escape_sequence(line_t *line, char c)
+{
+    unsigned state = line->escape;
+    line->escape = ESCAPE_NONE;
+
+    switch (state) {
+    case ESCAPE_STARTED:
+        if (c == '[')
+            line->escape = ESCAPE_CSI;
+        else if (c == 'O')
+            line->escape = ESCAPE_SS3;
+        else
+            return false;
+        return true;
+    case ESCAPE_CSI:
+        if (c >= ' ' && c < '@') { /* parameter */
+            line->escape = ESCAPE_CSI;
+            return true;
+        }
+        /* fall through */
+    default: /* the final character */
+        return c >= '@' && c <= '~';
+    }
+}
+
 char *line_feed(line_t *line, char c)
 {
     bool after_cr = line->after_cr;
     line->after_cr = c == '\r';
 
-    if (line->escape) {
-        /* ESC, then '[', then parameters up to a letter or '~'. */
-        if (line->escape == 1)
-            line->escape = c == '[' ? 2 : 0;
-        else if ((c >= '@' && c <= '~'))
-            line->escape = 0;
+    if (line->escape && in_escape_sequence(line, c))
         return NULL;
-    }
 
     switch (c) {
     case '\n':
@@ -31,7 +55,7 @@ char *line_feed(line_t *line, char c)
         line->length = 0;
         return line->text;
     case 0x1b:
-        line->escape = 1;
+        line->escape = ESCAPE_STARTED;
         break;
     case '\b':
     case 0x7f:

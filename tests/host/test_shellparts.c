@@ -43,6 +43,26 @@ static void line_editing(void)
     CHECK(strcmp(type(&l, "\n"), "") == 0);
 }
 
+static void escape_keys_do_not_eat_typing(void)
+{
+    line_t l;
+    line_init(&l);
+    CHECK(strcmp(type(&l, "\x1b" "ps\n"), "ps") == 0);    /* Esc alone */
+    CHECK(strcmp(type(&l, "p\x1b\x1b[As\n"), "ps") == 0); /* Esc, arrow */
+    CHECK(strcmp(type(&l, "p\x1bOPs\n"), "ps") == 0);     /* F1 */
+    CHECK(strcmp(type(&l, "p\x1b[15~s\n"), "ps") == 0);   /* F5 */
+
+    /* A sequence cut off by Enter or Ctrl-U must not swallow that key. */
+    const char *r = type(&l, "ps\x1b[\n");
+    CHECK(r != NULL && strcmp(r, "ps") == 0);
+    line_init(&l);
+    r = type(&l, "ps\x1b\r");
+    CHECK(r != NULL && strcmp(r, "ps") == 0);
+    line_init(&l);
+    r = type(&l, "zz\x1b[\x15ps\n");
+    CHECK(r != NULL && strcmp(r, "ps") == 0);
+}
+
 static void a_long_line_is_cut_not_overrun(void)
 {
     line_t l;
@@ -144,6 +164,7 @@ static void a_full_trace_counts_what_it_drops(void)
 int main(void)
 {
     RUN(line_editing);
+    RUN(escape_keys_do_not_eat_typing);
     RUN(a_long_line_is_cut_not_overrun);
     RUN(word_splitting);
     RUN(the_task_listing_reports_each_task);
