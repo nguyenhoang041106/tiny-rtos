@@ -10,6 +10,8 @@
 #define UART_INTCLEAR (*(volatile uint32_t *)(UART0_BASE + 0x0C))
 #define UART_BAUDDIV  (*(volatile uint32_t *)(UART0_BASE + 0x10))
 
+#define MPU_CTRL      (*(volatile uint32_t *)0xE000ED94u)
+
 #define STATE_TX_FULL 1u
 #define STATE_RX_FULL 2u
 #define CTRL_TX_EN    1u
@@ -64,6 +66,12 @@ int board_getc(void)
 
 void board_exit(int status)
 {
+    /* QEMU reads the block below through the protection unit, page by page,
+     * and fails if a stack guard begins the page. The run is over anyway. */
+    MPU_CTRL = 0;
+    __asm volatile("dsb\nisb" ::: "memory");
+
+
     /* SYS_EXIT_EXTENDED: block holds the reason "application exit" and the
      * status code. */
     volatile uint32_t block[2] = { 0x20026u, (uint32_t)status };

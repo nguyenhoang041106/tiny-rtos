@@ -21,6 +21,9 @@
 #define MPU_RBAR        REG32(0xE000ED9Cu)
 #define MPU_RASR        REG32(0xE000EDA0u)
 
+#define NVIC_IPR        ((volatile uint8_t *)0xE000E400u)
+#define FIRST_IRQ       16u /* IPSR value of external interrupt 0 */
+
 #define ICSR_PENDSVSET  (1u << 28)
 #define CCR_DIV_0_TRP   (1u << 4)
 /* Enable the MemManage, BusFault and UsageFault handlers. */
@@ -47,9 +50,17 @@
 
 uint32_t port_enter_critical(void)
 {
-    uint32_t previous;
+    uint32_t previous, ipsr;
+
+    /* An interrupt this mask cannot hold off would corrupt the kernel's lists
+     * now and then. Refuse it at once. */
+    __asm volatile("mrs %0, ipsr" : "=r"(ipsr));
+    if (ipsr >= FIRST_IRQ && NVIC_IPR[ipsr - FIRST_IRQ] < KERNEL_BASEPRI)
+        port_panic("interrupt too urgent to call the kernel");
+
+    /* basepri_max only ever raises the mask. */
     __asm volatile("mrs %0, basepri\n"
-                   "msr basepri, %1\n"
+                   "msr basepri_max, %1\n"
                    "dsb\n"
                    "isb"
                    : "=&r"(previous)

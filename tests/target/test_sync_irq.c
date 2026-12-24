@@ -83,6 +83,22 @@ static void producer(void *arg)
     CHECK(woken == 101);
     CHECK(isr_status_bad == 0);
 
+    /* A critical section never lowers a mask the caller had set higher. */
+    uint32_t inside, after;
+    __asm volatile("msr basepri, %0" : : "r"(0x40u));
+    key = rtos_critical_enter();
+    __asm volatile("mrs %0, basepri" : "=r"(inside));
+    rtos_critical_exit(key);
+    __asm volatile("mrs %0, basepri" : "=r"(after));
+    __asm volatile("msr basepri, %0" : : "r"(0u));
+    CHECK(inside == 0x40u && after == 0x40u);
+
+    /* With every interrupt off, a call that would have to wait is refused. */
+    __asm volatile("cpsid i");
+    rtos_status_t status = rtos_delay(1);
+    __asm volatile("cpsie i");
+    CHECK(status == RTOS_ERR_CONTEXT);
+
     say("sum %lu\n", (unsigned long)(sum[0] + sum[1]));
     finish("sync_irq");
 }

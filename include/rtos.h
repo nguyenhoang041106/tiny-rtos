@@ -151,7 +151,13 @@ void rtos_trace_start(rtos_trace_event_t *buffer, size_t capacity);
 size_t rtos_trace_stop(size_t *dropped);
 void rtos_trace_mark(uint8_t value);
 
-/* Every timeout is in ticks: RTOS_NO_WAIT, a count up to RTOS_MAX_TIMEOUT, or
+/* Kernel objects and task stacks must be static or global: rtos_start reuses
+ * the stack main() runs on, so its locals do not survive.
+ *
+ * An interrupt handler may call the kernel only if its NVIC priority value is
+ * 0x80 or larger. The reset value is 0, which is too urgent: set it first.
+ *
+ * Every timeout is in ticks: RTOS_NO_WAIT, a count up to RTOS_MAX_TIMEOUT, or
  * RTOS_WAIT_FOREVER. Interrupt handlers may call anything here that does not
  * have to wait; a call that would have to returns RTOS_ERR_CONTEXT. */
 

@@ -220,6 +220,40 @@ static void same_tick_wakes_in_the_order_they_slept(void)
     CHECK(rtos_self() == &a);
 }
 
+static void sleepers_on_both_sides_of_the_wrap_wake_in_order(void)
+{
+    fake_reset();
+    kernel_set_ticks(0xFFFFFFFCu);
+    spawn(&a, "a", 3, sa);
+    spawn(&b, "b", 2, sb);
+    spawn(&c, "c", 1, sc);
+    rtos_start();
+    rtos_delay(10); /* a: ends after the wrap, at 6 */
+    rtos_delay(2);  /* b: ends before it, at 0xFFFFFFFE */
+    CHECK(rtos_self() == &c);
+    fake_tick(2);
+    CHECK(rtos_self() == &b);
+    CHECK_EQ(a.state, RTOS_TASK_SLEEPING);
+    fake_tick(8);
+    CHECK(rtos_self() == &a);
+}
+
+static void delay_until_keeps_its_period_across_the_wrap(void)
+{
+    fake_reset();
+    kernel_set_ticks(0xFFFFFFFCu);
+    spawn(&a, "a", 2, sa);
+    rtos_start();
+    rtos_tick_t last = 0xFFFFFFFCu;
+    CHECK_EQ(rtos_delay_until(&last, 8), RTOS_OK); /* until tick 4 */
+    CHECK_EQ(last, 4);
+    CHECK_EQ(a.state, RTOS_TASK_SLEEPING);
+    fake_tick(7);
+    CHECK_EQ(a.state, RTOS_TASK_SLEEPING);
+    fake_tick(1);
+    CHECK(rtos_self() == &a);
+}
+
 static void idle_runs_when_nothing_else_can(void)
 {
     fake_reset();
@@ -346,6 +380,8 @@ int main(void)
     RUN(an_exiting_task_cannot_be_reused_before_the_switch);
     RUN(exit_where_it_cannot_work_is_reported);
     RUN(a_stack_pointer_below_the_stack_is_reported);
+    RUN(sleepers_on_both_sides_of_the_wrap_wake_in_order);
+    RUN(delay_until_keeps_its_period_across_the_wrap);
     RUN(each_switch_moves_the_stack_guard);
     RUN(highest_priority_runs_first);
     RUN(new_higher_task_preempts_at_once);

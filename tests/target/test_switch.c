@@ -61,7 +61,14 @@ static void checker(void *arg)
     CHECK(loops[0] > 100 && loops[1] > 100);
     CHECK(errors[0] == 0 && errors[1] == 0);
     CHECK(tasks[1].switches > 50 && tasks[2].switches > 50);
-    CHECK(entry_sp_low_bits == 0);
+    /* Sizes of both parities, so that some stack tops are not already 8-byte
+     * aligned. */
+    for (size_t words = 253; words <= 256; words++) {
+        entry_sp_low_bits = 0xff;
+        CHECK(rtos_task_create(&tasks[3], "align", aligned_entry, NULL, 6,
+                               stacks[3], words) == RTOS_OK);
+        CHECK(entry_sp_low_bits == 0); /* it outranks us: it has run */
+    }
     CHECK(returned_ran == 77);
     CHECK(tasks[3].state == RTOS_TASK_DONE && tasks[4].state == RTOS_TASK_DONE);
     say("loops %lu %lu\n", (unsigned long)loops[0], (unsigned long)loops[1]);
@@ -74,7 +81,6 @@ int main(void)
     rtos_task_create(&tasks[0], "check", checker, NULL, 5, stacks[0], 256);
     rtos_task_create(&tasks[1], "ham1", hammer_task, (void *)0, 2, stacks[1], 256);
     rtos_task_create(&tasks[2], "ham2", hammer_task, (void *)1, 2, stacks[2], 256);
-    rtos_task_create(&tasks[3], "align", aligned_entry, NULL, 4, stacks[3], 255);
     rtos_task_create(&tasks[4], "ret", returning_task, (void *)77, 3, stacks[4], 256);
     rtos_start();
     return 1;
