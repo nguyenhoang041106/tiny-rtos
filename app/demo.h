@@ -9,7 +9,7 @@
 
 /* which: "sem", "plain", "pi" or "all". Returns 0 for anything else. */
 int demo_run(const char *which);
-/* Prints the traces of the last run for tools/trace_viewer.html. */
+/* Prints the traces of the last run for docs/index.html. */
 void demo_dump_trace(void);
 
 #endif

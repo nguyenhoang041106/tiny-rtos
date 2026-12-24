@@ -79,7 +79,9 @@ written from.
    preservation across switches, stack alignment, interrupt use, timing.
 3. A Python reference model written from the rules above. Random task scripts
    run both there and in QEMU, and the event logs must match exactly.
-4. The demo's blocking times compared with hand arithmetic.
+4. A stress run: tasks and a randomly timed interrupt use the kernel together,
+   and its invariants are checked every tick.
+5. The demo's blocking times compared with hand arithmetic.
 
 ## Approaches considered
 

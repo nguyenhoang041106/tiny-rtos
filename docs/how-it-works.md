@@ -47,9 +47,12 @@ which bit *n* is set if list *n* is not empty. Finding the highest set bit is
 one instruction (count leading zeros), so choosing the next task takes the same
 time however many tasks exist.
 
-Tasks of equal priority take turns, one tick each. A task that is preempted by
-a more urgent one keeps its place at the front of its list, so being
-interrupted does not cost it its turn.
+Tasks of equal priority take turns. A task's turn ends at the first tick after
+it had the processor. A task preempted by a more urgent one keeps its place at
+the front of its list, so an interruption within a tick does not cost it its
+turn. The turn still ends at that tick: if a more urgent task woke just before
+every tick and the turn only ended for whoever was running at the tick, two
+equal tasks would never swap, and one of them would never run.
 
 Sleeping tasks are kept in a list sorted by wake time, so the tick only looks
 at the front. The tick counter wraps around after about 49 days; times are
@@ -59,9 +62,13 @@ wrap.
 ## Protecting the kernel's own data
 
 The lists must not be changed by two things at once. The kernel raises
-`BASEPRI`, which holds off interrupts of priority 0x80 and less urgent, for the
-few instructions that touch them. Interrupts more urgent than that are never
-delayed by the kernel, and in exchange must not call it.
+`BASEPRI`, which holds off interrupts of priority 0x80 and less urgent, while
+it touches them. That is usually a few instructions, but copying a queue item,
+creating a task and listing tasks take longer the bigger the item or stack.
+Interrupts more urgent than 0x80 are never delayed by the kernel, and in
+exchange must not call it; one that tries stops with a message. An interrupt's
+priority is 0 (the most urgent) after reset, so set it before using the kernel
+from a handler.
 
 ## Semaphores and queues
 
@@ -108,11 +115,19 @@ A semaphore used as a lock cannot do any of this: it has no owner.
 
 ## Catching mistakes
 
+Kernel objects and stacks must be `static` or global. `rtos_start` hands
+`main`'s stack over to interrupts, so anything declared inside `main` is
+overwritten. A finished task stays listed by `ps` until its memory is used
+again; call `rtos_task_release` first if the memory is needed for something
+else.
+
 The memory protection unit (MPU) makes the lowest 32 bytes of the running
 task's stack untouchable, and code memory read-only. Running off the end of a
 stack, or writing through a null pointer, faults on the spot. The fault handler
-prints what happened, which task, the address and the program counter. Turn the
-address into a source line with:
+prints what happened, which task and the address. For most faults it also prints
+the program counter. A stack overflow usually has none, because the processor
+had no room to save it, so the task's name is the lead. Turn a program counter
+into a source line with:
 
 ```sh
 arm-none-eabi-addr2line -e build/rtos.elf 0x<pc>
@@ -131,7 +146,10 @@ tests try to control the order.
 3. **Against a model.** `tools/model.py` is a second, much simpler scheduler in
    Python, written from the rules. Random task scripts run on both and the logs
    must be identical.
-4. **By hand.** The demo's 230 and 30 ticks follow from the arithmetic in the
+4. **Under interrupts.** Six tasks lock, wait and send at random while a timer
+   interrupt, at random moments, calls the kernel too. Every tick the kernel's
+   priorities and wait states are checked against each other.
+5. **By hand.** The demo's 230 and 30 ticks follow from the arithmetic in the
    README.
 
 Several tests were also checked the other way round: break the kernel on
@@ -149,8 +167,12 @@ Preemptive. A task is switched out as soon as a more urgent one is ready,
 without its agreement.
 
 **Why PendSV for the context switch, not SysTick?**
-SysTick may arrive while another interrupt is being served. Switching there
-would mix a task switch into an interrupt's stack frame. PendSV runs last.
+PendSV is a single place to switch that anything can ask for: a task, an
+interrupt or the tick. The request is held until no other interrupt is being
+served, so a switch happens once, last. The textbook reason is that a SysTick
+made more urgent than other interrupts could preempt one, and switching tasks
+from there would be wrong. Here SysTick has the same low priority as PendSV, so
+the first reason is the one that applies.
 
 **What are MSP and PSP?**
 Two stack pointers. Tasks use the process stack pointer, interrupts use the
@@ -176,9 +198,10 @@ something happened or counts items, and anyone may post it.
 
 **Priority inheritance or priority ceiling?**
 Inheritance raises the owner only when someone more urgent actually waits.
-Ceiling raises it as soon as it locks, to a level fixed in advance, which also
-rules out deadlock but needs every user of each lock to be known. Only
-inheritance is implemented here.
+Ceiling raises it as soon as it locks, to a level fixed in advance. That needs
+every user of each lock to be known, and on one processor it also rules out
+deadlock if no task blocks while holding a lock. Only inheritance is
+implemented here.
 
 **Does inheritance prevent deadlock?**
 No. Two tasks taking two locks in opposite order still deadlock. This kernel
@@ -194,8 +217,18 @@ period means higher priority) and checking the load.
 
 **What happens if a task overflows its stack?**
 The MPU guard faults and the handler names the task. A very large local array
-can jump over the 32-byte guard; a second check at each switch catches that
-later.
+can jump over the 32-byte guard. A second check at each switch looks at the
+saved stack pointer and the lowest word of the stack, which catches some of
+those, but not an array that is gone again before the next switch and did not
+touch that word.
+
+**What was a hard bug?**
+Two, both worth telling. Equal-priority tasks could starve: a turn ended only
+for the task running at the tick, so a more urgent task with the right timing
+kept one of two equals at the front for ever. And a panic in a task sometimes
+hung QEMU instead of exiting: the stack guard sat at the start of a 1 KB page,
+and QEMU then could not read the exit request from that page. Turning the MPU
+off before exiting fixed it.
 
 **Why no `malloc`?**
 Allocation can fail at run time and take an unpredictable time. All memory is
