@@ -1,7 +1,7 @@
 # tiny-rtos implementation plan
 
-> Built milestone by milestone, with tests written first and one independent
-> review at the end.
+> Built milestone by milestone, with tests written first and one separate
+> review pass at the end.
 
 **Spec:** `docs/design.md`
 
@@ -18,7 +18,7 @@ memory, no paid services, warnings are errors.
 | 5 | Reference model comparison | random scripts give identical logs |
 | 6 | Trace viewer | checked in a real browser at desktop and phone widths |
 | 7 | Fault reports and stack guard | deliberate overflow is caught and named |
-| 8 | Docs, independent review | fixes have regression tests |
+| 8 | Docs, review pass | fixes have regression tests |
 
 ## Review focus
 
