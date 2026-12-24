@@ -235,11 +235,11 @@ TRACE END dropped=0
 
 <script>
 "use strict";
-const TITLES = {
-  sem: "A semaphore used as a lock",
-  plain: "A mutex without priority inheritance",
-  pi: "A mutex with priority inheritance",
-};
+const TITLES = new Map([
+  ["sem", "A semaphore used as a lock"],
+  ["plain", "A mutex without priority inheritance"],
+  ["pi", "A mutex with priority inheritance"],
+]);
 const DEADLINE = 100;
 const MARK = { want: 1, got: 2, release: 3 };
 const STATES = {
@@ -249,33 +249,59 @@ const STATES = {
   ready: "ready, but not running",
 };
 
+/* The exact lines the shell's trace command prints. */
+const BEGIN = /^TRACE BEGIN (\S+)$/;
+const END = /^TRACE END dropped=(\d+)$/;
+const TASK = /^T (\d+) (\S+)$/;
+const EVENT = /^E (\d+) (run|ready|sleep|block|prio|exit|mark) (\d+) (\d+)$/;
+
+/* Anything missing or garbled inside a paste is an error: a chart drawn from
+ * part of a trace would look as trustworthy as a whole one. Text outside the
+ * TRACE blocks, such as the shell's prompt, is ignored. */
 function parse(text) {
   const runs = [];
-  let run = null;
-  text.split(/\r?\n/).forEach((line) => {
-    const f = line.trim().split(/\s+/);
-    if (f[0] === "TRACE" && f[1] === "BEGIN") {
-      run = { key: f[2], tasks: {}, events: [], dropped: null };
-    } else if (run && f[0] === "TRACE" && f[1] === "END") {
-      run.dropped = Number((f[2] || "").split("=")[1]);
+  let run = null, tick = 0, m;
+  const cutOff = () => {
+    throw new Error(`Part of the trace is missing: run "${run.key}" has no TRACE END line.`);
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const unreadable = () => { throw new Error("Unreadable trace line: " + line); };
+    if (!run) {
+      if ((m = BEGIN.exec(line))) {
+        run = { key: m[1], tasks: Object.create(null), events: [], dropped: 0 };
+        tick = 0;
+      } else if (line.startsWith("TRACE END")) {
+        throw new Error("Part of the trace is missing: a TRACE END has no TRACE BEGIN.");
+      }
+    } else if ((m = END.exec(line))) {
+      run.dropped = Number(m[1]);
+      const names = Object.values(run.tasks);
+      if (!["H", "M", "L"].every((n) => names.includes(n)))
+        throw new Error(`Run "${run.key}" does not have the tasks H, M and L that this page draws.`);
       runs.push(run);
       run = null;
-    } else if (run && f[0] === "T" && f.length === 3) {
-      run.tasks[f[1]] = f[2];
-    } else if (run && f[0] === "E" && f.length === 5) {
-      const e = { tick: Number(f[1]), type: f[2], task: f[3], value: Number(f[4]) };
-      if (!Number.isFinite(e.tick) || !Number.isFinite(e.value))
-        throw new Error("Unreadable event line: " + line.trim());
+    } else if (BEGIN.test(line)) {
+      cutOff();
+    } else if ((m = TASK.exec(line))) {
+      run.tasks[m[1]] = m[2];
+    } else if ((m = EVENT.exec(line))) {
+      const e = { tick: Number(m[1]), type: m[2], task: m[3], value: Number(m[4]) };
+      if (e.tick < tick) unreadable();
+      tick = e.tick;
       run.events.push(e);
+    } else if (line) {
+      unreadable();
     }
-  });
+  }
+  if (run) cutOff();
   if (!runs.length) throw new Error("No complete TRACE BEGIN ... TRACE END block found.");
   return runs;
 }
 
 /* Turns events into stretches of time in one state, per task. */
 function rebuild(run) {
-  const tasks = {};
+  const tasks = Object.create(null);
   for (const [id, name] of Object.entries(run.tasks))
     tasks[id] = { name, state: "none", prio: null, wants: false, holds: false,
                   bars: [], prios: [], asked: null, waited: null };
@@ -321,7 +347,7 @@ function rebuild(run) {
       if (e.value === MARK.got && t.asked !== null) t.waited = e.tick - t.asked;
     }
   }
-  const byName = {};
+  const byName = Object.create(null);
   for (const t of Object.values(tasks)) byName[t.name] = t;
   return { key: run.key, dropped: run.dropped, tasks: byName, end };
 }
@@ -367,6 +393,14 @@ function showTip(x, y, text) {
 }
 const hideTip = () => { tip.style.display = "none"; };
 
+/* The next round number (1, 2 or 5 times a power of ten) at or above rough,
+ * so that there are only ever a few grid lines. */
+function tickStep(rough) {
+  if (rough <= 1) return 1;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find((n) => n * ten >= rough) * ten;
+}
+
 function chart(view, span, width) {
   const left = 26, right = 8, rowH = 20, gap = 10, top = 18;
   const lanes = ["H", "M", "L"].filter((n) => view.tasks[n]);
@@ -376,7 +410,7 @@ function chart(view, span, width) {
   const root = svg("svg", { class: "chart", viewBox: `0 0 ${width} ${height}`,
                             role: "img", "aria-label": "Timeline: " + view.key });
 
-  const step = width < 520 ? 100 : 50;
+  const step = tickStep(span / (width < 520 ? 3 : 6));
   for (let t = 0; t <= span; t += step) {
     svg("line", { x1: x(t), x2: x(t), y1: top - 4, y2: prioTop + prioH,
                   stroke: "var(--grid)" }, root);
@@ -460,7 +494,7 @@ function render() {
   for (const view of views) {
     const card = html("section", null, host, "card");
     card.dataset.run = view.key;
-    html("h2", TITLES[view.key] || view.key, card);
+    html("h2", TITLES.get(view.key) || view.key, card);
     const h = view.tasks.H;
     if (h && h.waited !== null) {
       const ok = h.waited <= DEADLINE;

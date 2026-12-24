@@ -50,8 +50,8 @@ run: $(APP)
 test: test-host test-target test-shell test-diff test-stress
 
 # Needs Python Playwright with Chromium; not part of "make test".
-test-viewer:
-	@python3 tools/viewer_test.py
+test-viewer: $(APP)
+	@python3 tools/viewer_test.py --firmware $(APP)
 
 test-diff: $(DIFF)
 	@python3 tools/diff_test.py $(DIFF) --count $(SEEDS)
