@@ -56,8 +56,10 @@ ticks when H blocks and 15 when M takes the CPU. M runs 200 ticks, then L does
 the remaining 25, so H gets the resource at 15 + 200 + 25 = 240, having waited
 230. With inheritance L runs straight through to tick 40, so H waits 30.
 
-Open `docs/index.html` in a browser to see the same runs as timelines. Paste
-the output of the shell's `trace` command into it to draw a new run.
+The same runs as timelines:
+<https://nguyenhoang041106.github.io/tiny-rtos/> (or open `docs/index.html`
+from a clone). Paste the output of the shell's `trace` command into the page to
+draw a new run.
 
 ## Tests
 
