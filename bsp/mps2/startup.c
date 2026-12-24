@@ -23,6 +23,7 @@ void PendSV_Handler(void) WEAK_HANDLER;
 void SysTick_Handler(void) WEAK_HANDLER;
 void UART0_RX_Handler(void) WEAK_HANDLER;
 void IRQ6_Handler(void) WEAK_HANDLER;
+void TIMER0_Handler(void) WEAK_HANDLER;
 
 typedef void (*vector_t)(void);
 
@@ -49,6 +50,8 @@ static const vector_t vectors[16 + 32] = {
     [16 + 4] = Default_Handler,
     [16 + 5] = Default_Handler,
     [16 + 6] = IRQ6_Handler, /* unused by the board; tests raise it */
+    [16 + 7] = Default_Handler,
+    [16 + 8] = TIMER0_Handler,
 };
 
 void Reset_Handler(void)
